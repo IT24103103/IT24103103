@@ -38,16 +38,29 @@ class VisualGridHuntGame:
         self.score = 0
         self.steps = 0
         self.collision = False
+        self.agent_dir = 'Right'  # initial facing direction
 
     def get_percept(self) -> dict:
+        x, y = self.agent_pos
+        direction_offsets = {
+            'Up': (0, 1),
+            'Down': (0, -1),
+            'Left': (-1, 0),
+            'Right': (1, 0)
+        }
+        dx, dy = direction_offsets.get(self.agent_dir, (1, 0))
+        adjacent = (x + dx, y + dy)
+
+        wall_ahead = (
+            adjacent[0] < 0 or adjacent[0] >= self.width or
+            adjacent[1] < 0 or adjacent[1] >= self.height or
+            adjacent in self.walls
+        )
+        food_here = adjacent in self.food_positions
+
         return {
-            'agent_pos': list(self.agent_pos),
-            'opponent_positions': [list(op) for op in self.opponents],
-            'smells_food': tuple(self.agent_pos) in self.food_positions,
-            'hit_wall': tuple(self.agent_pos) in self.walls,
-            'collision': self.collision,
-            'score': self.score,
-            'remaining_food': len(self.food_positions)
+            'wall_ahead': wall_ahead,
+            'food_here': food_here
         }
 
     def execute_action(self, action: str):
@@ -55,12 +68,16 @@ class VisualGridHuntGame:
         new_pos = list(self.agent_pos)
 
         if action == 'Up':
+            self.agent_dir = 'Up'
             new_pos[1] = min(self.height - 1, new_pos[1] + 1)
         elif action == 'Down':
+            self.agent_dir = 'Down'
             new_pos[1] = max(0, new_pos[1] - 1)
         elif action == 'Left':
+            self.agent_dir = 'Left'
             new_pos[0] = max(0, new_pos[0] - 1)
         elif action == 'Right':
+            self.agent_dir = 'Right'
             new_pos[0] = min(self.width - 1, new_pos[0] + 1)
 
         if tuple(new_pos) in self.walls:
