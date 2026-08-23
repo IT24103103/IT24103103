@@ -1,4 +1,6 @@
 # agent.py
+from collections import deque
+import heapq
 import random
 
 class GreedyGridAgent:
@@ -57,3 +59,119 @@ class ModelBasedAgent:
         self.last_percept = percept.copy()
         self.last_action = action
         return action
+
+
+class SearchAgent:
+    """Search algorithms for planning paths through a static grid."""
+
+    _MOVES = (
+        ('Up', (0, 1)),
+        ('Right', (1, 0)),
+        ('Down', (0, -1)),
+        ('Left', (-1, 0)),
+    )
+
+    def __init__(self):
+        self.plan = []
+        self.active_algo = 'BFS'
+
+    def _neighbors(self, position, walls, grid_size):
+        width, height = grid_size
+        x, y = position
+
+        for action, (dx, dy) in self._MOVES:
+            next_position = (x + dx, y + dy)
+            if (0 <= next_position[0] < width and
+                    0 <= next_position[1] < height and
+                    next_position not in walls):
+                yield next_position, action
+
+    def sense_and_act(self, percept):
+        if not self.plan:
+            start_pos = tuple(percept['agent_pos'])
+            food_positions = [tuple(food) for food in percept['all_food']]
+
+            if not food_positions:
+                return 'Stay'
+
+            goal_pos = min(
+                food_positions,
+                key=lambda food: abs(food[0] - start_pos[0]) + abs(food[1] - start_pos[1])
+            )
+            search_methods = {
+                'BFS': self.bfs_search,
+                'DFS': self.dfs_search,
+                'UCS': self.ucs_search,
+            }
+            search_method = search_methods.get(self.active_algo, self.bfs_search)
+            self.plan = search_method(
+                start_pos,
+                goal_pos,
+                percept['walls'],
+                percept['grid_size']
+            ) or []
+
+        return self.plan.pop(0) if self.plan else 'Stay'
+
+    def bfs_search(self, start_pos, goal_pos, walls, grid_size):
+        walls = {tuple(wall) for wall in walls}
+        reached = {tuple(start_pos)}
+        frontier = deque([(tuple(start_pos), [])])
+
+        while frontier:
+            position, path = frontier.popleft()
+            if position == tuple(goal_pos):
+                return path
+
+            for next_position, action in self._neighbors(position, walls, grid_size):
+                if next_position not in reached:
+                    reached.add(next_position)
+                    frontier.append((next_position, path + [action]))
+
+        return None
+
+    def dfs_search(self, start_pos, goal_pos, walls, grid_size):
+        walls = {tuple(wall) for wall in walls}
+        reached = {tuple(start_pos)}
+        frontier = [(tuple(start_pos), [])]
+
+        while frontier:
+            position, path = frontier.pop()
+            if position == tuple(goal_pos):
+                return path
+
+            for next_position, action in self._neighbors(position, walls, grid_size):
+                if next_position not in reached:
+                    reached.add(next_position)
+                    frontier.append((next_position, path + [action]))
+
+        return None
+
+    def ucs_search(self, start_pos, goal_pos, walls, grid_size):
+        walls = {tuple(wall) for wall in walls}
+        start = tuple(start_pos)
+        goal = tuple(goal_pos)
+        reached = set()
+        frontier = [(0, 0, start, [])]
+        queued = {start}
+        entry_order = 1
+
+        while frontier:
+            cost, _, position, path = heapq.heappop(frontier)
+            if position in reached:
+                continue
+            reached.add(position)
+
+            if position == goal:
+                return path
+
+            for next_position, action in self._neighbors(position, walls, grid_size):
+                if next_position not in queued:
+                    queued.add(next_position)
+                    heapq.heappush(
+                        frontier,
+                        (cost + 1, entry_order, next_position, path + [action])
+                    )
+                    entry_order += 1
+
+        return None
