@@ -1,6 +1,7 @@
 # agent.py
 from collections import deque
 import heapq
+import math
 import random
 
 class GreedyGridAgent:
@@ -75,6 +76,42 @@ class SearchAgent:
         self.plan = []
         self.active_algo = 'BFS'
 
+    def manhattan_distance(self, pos, goal):
+        return abs(pos[0] - goal[0]) + abs(pos[1] - goal[1])
+
+    def euclidean_distance(self, pos, goal):
+        return math.sqrt((pos[0] - goal[0]) ** 2 + (pos[1] - goal[1]) ** 2)
+
+    def astar_search(self, start_pos, goal_pos, walls, grid_size, heuristic_type='manhattan'):
+        walls = {tuple(wall) for wall in walls}
+        start = tuple(start_pos)
+        goal = tuple(goal_pos)
+        heuristic = (self.euclidean_distance if heuristic_type == 'euclidean'
+                     else self.manhattan_distance)
+        reached_states = set()
+        frontier = [(heuristic(start, goal), 0, start, [])]
+
+        while frontier:
+            f_cost, g_cost, current_pos, path_taken = heapq.heappop(frontier)
+            if current_pos in reached_states:
+                continue
+
+            if current_pos == goal:
+                return path_taken
+
+            reached_states.add(current_pos)
+
+            for next_pos, action in self._neighbors(current_pos, walls, grid_size):
+                if next_pos not in reached_states:
+                    new_g_cost = g_cost + 1
+                    new_f_cost = new_g_cost + heuristic(next_pos, goal)
+                    heapq.heappush(
+                        frontier,
+                        (new_f_cost, new_g_cost, next_pos, path_taken + [action])
+                    )
+
+        return None
+
     def _neighbors(self, position, walls, grid_size):
         width, height = grid_size
         x, y = position
@@ -102,6 +139,7 @@ class SearchAgent:
                 'BFS': self.bfs_search,
                 'DFS': self.dfs_search,
                 'UCS': self.ucs_search,
+                'AStar': self.astar_search,
             }
             search_method = search_methods.get(self.active_algo, self.bfs_search)
             self.plan = search_method(
